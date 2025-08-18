@@ -1,0 +1,2 @@
+fundsp::combinator::An<fundsp::hacker::System<fundsp::hacker::Timer, fundsp::combinator::An<fundsp::hacker::Noise>>>
+fundsp::combinator::An<fundsp::audionode::Binop<fundsp::audionode::FrameMul<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>, fundsp::audionode::Pass, fundsp::hacker::Var>>

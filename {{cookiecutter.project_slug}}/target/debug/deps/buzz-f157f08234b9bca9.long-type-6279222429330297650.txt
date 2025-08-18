@@ -1,0 +1,1 @@
+fundsp::combinator::An<fundsp::hacker::WaveSynth<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>>

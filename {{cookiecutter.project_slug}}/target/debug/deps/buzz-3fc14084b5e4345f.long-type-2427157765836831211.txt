@@ -1,0 +1,1 @@
+fundsp::combinator::An<Binop<FrameMul<UInt<UTerm, fundsp::typenum::B1>>, Binop<FrameSub<UInt<UTerm, fundsp::typenum::B1>>, Var, Constant<UInt<UTerm, fundsp::typenum::B1>>>, Var>>

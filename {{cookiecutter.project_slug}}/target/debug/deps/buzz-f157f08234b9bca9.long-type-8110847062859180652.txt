@@ -1,0 +1,2 @@
+<Branch<Pipe<Pipe<Constant<UInt<UTerm, B1>>, WaveSynth<UInt<UTerm, B1>>>, Branch<Pass, Pass>>, Pass> as AudioNode>::Outputs == UInt<UTerm, B1>
+fundsp::combinator::An<fundsp::envelope::EnvelopeIn<f32, impl (for<'a> FnMut(f32, &'a fundsp::numeric_array::NumericArray<f32, fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>) -> f32) + std::clone::Clone, fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>, f32>>

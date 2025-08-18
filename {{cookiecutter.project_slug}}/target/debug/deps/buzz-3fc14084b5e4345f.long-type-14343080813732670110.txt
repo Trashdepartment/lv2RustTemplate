@@ -1,0 +1,1 @@
+fundsp::combinator::An<Binop<FrameAdd<UInt<UTerm, fundsp::typenum::B1>>, Binop<FrameMul<UInt<UTerm, fundsp::typenum::B1>>, Constant<UInt<UTerm, fundsp::typenum::B1>>, Binop<FrameSub<UInt<UTerm, fundsp::typenum::B1>>, Constant<UInt<UTerm, fundsp::typenum::B1>>, Var>>, fundsp::hacker::System<Timer, fundsp::combinator::An<fundsp::hacker::Noise>>>>

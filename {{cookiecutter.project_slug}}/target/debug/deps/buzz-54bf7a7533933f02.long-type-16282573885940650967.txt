@@ -1,0 +1,2 @@
+for<'a, 'b> fn(f32, &'a fundsp::hacker::Shared, &'b fundsp::hacker::Shared) {dsp::modulated_freq}
+fundsp::combinator::An<fundsp::audionode::Binop<fundsp::audionode::FrameMul<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>, fundsp::audionode::Binop<fundsp::audionode::FrameSub<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>, fundsp::hacker::Var, fundsp::audionode::Constant<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>>, fundsp::hacker::Var>>
