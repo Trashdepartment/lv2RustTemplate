@@ -6,11 +6,6 @@ version = "0.1.0"
 authors = ["Jan-Oliver 'Janonard' Opdenhövel <jan.opdenhoevel@protonmail.com>"]
 edition = "2018"
 
-[profile.release-with-debug]
-inherits = "release"
-debug = true
-debuginfo-level = 2
-
 [lib]
 crate-type = ["cdylib"]
 

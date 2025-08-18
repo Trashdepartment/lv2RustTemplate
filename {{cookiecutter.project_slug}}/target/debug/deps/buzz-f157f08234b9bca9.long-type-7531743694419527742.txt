@@ -1,1 +1,0 @@
-fundsp::combinator::An<fundsp::audionode::Pipe<fundsp::audionode::Pass, fundsp::audionode::Stack<fundsp::audionode::Pass, fundsp::audionode::Pass>>>

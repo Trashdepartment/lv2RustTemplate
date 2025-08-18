@@ -1,1 +1,0 @@
-fundsp::numeric_array::NumericArray<f32, fundsp::typenum::UInt<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>, fundsp::typenum::B0>>

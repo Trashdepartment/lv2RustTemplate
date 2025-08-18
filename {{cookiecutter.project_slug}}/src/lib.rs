@@ -1,5 +1,5 @@
+use dsp::Voice;
 use fundsp::numeric_array::NumericArray;
-use utils::Voice;
 // Use the prelude and the `wmidi` crate.
 use fundsp::prelude::*;
 use funutd::*;
@@ -8,10 +8,8 @@ use lv2::prelude::*;
 
 use std::array;
 use wmidi::*;
-
-use crate::utils::PlugMidiData;
 mod dsp;
-mod utils;
+
 #[derive(PortCollection)]
 pub struct Ports {
     midi: InputPort<AtomPort>,
@@ -23,11 +21,6 @@ pub struct Ports {
     decay: InputPort<Control>,
     sustain: InputPort<Control>,
     release: InputPort<Control>,
-    room_size: InputPort<Control>,
-    reverb_time: InputPort<Control>,
-    diffusion: InputPort<Control>,
-    mod_speed: InputPort<Control>,
-    filter_hz: InputPort<Control>,
 }
 // Now, an additional host feature is needed. A feature is something that
 // implements the `Feature` trait and usually wraps a certain functionality of
@@ -49,74 +42,140 @@ pub struct URIDs {
     unit: UnitURIDCollection,
 }
 
-#[uri("https://luojunxiang/lv2/{{cookiecutter.project_name}}/plugin")]
-pub struct {{cookiecutter.project_name}} {
-    plugin_data: utils::PluginData,
-    midi_data: [Option<PlugMidiData>; 128],
+#[uri("https://luojunxiang/lv2/buzz/plugin")]
+pub struct buzz {
+    active_voices: [bool; 128],
+    adsr: [Shared; 4],
+    notes: [Shared; 128],
+    noise_mix: Shared,
+    rand: (Shared, Rnd),
     program: u8,
     urids: URIDs,
+    voices: [Voice; 128], //Yes it is an AudioNode
     timestamp: i64,
 }
 
-impl Plugin for {{cookiecutter.project_name}} {
+impl buzz {
+    // A function to write a chunk of output, to be called from `run()`. If the gate
+    // is high, then the input will be passed through for this chunk, otherwise
+    // silence is written.
+    fn on_note(&mut self, midi: usize) {
+        if !self.active_voices[midi] {
+            self.active_voices[midi] = true;
+        }
+        self.notes[midi].set(1.0);
+    }
+    fn off_note(&mut self, midi: u8) {
+        self.notes[midi as usize].set(-1.0);
+    }
+    fn init_voices(&mut self, sample_rate: f64) {
+        let array: [Voice; 128] = array::from_fn(|i| {
+            dsp::create_voice(
+                i as u8,
+                &self.notes[i],
+                sample_rate,
+                &self.noise_mix,
+                &self.rand.0,
+                &self.adsr,
+            )
+        });
+        self.voices = array;
+    }
+    fn tick(
+        &mut self,
+        left_frame: &mut f32,
+        right_frame: &mut f32,
+        noise_mix: &InputPort<Control>,
+        rand_freq: &InputPort<Control>,
+        adsr: [f32; 4],
+    ) {
+        let noise_float = **noise_mix;
+        let noise_freq = **rand_freq;
+        self.update_params(noise_float, noise_freq, adsr);
+        let mut out_tick: NumericArray<f32, U2> = [0.0; 2].into();
+        for i in 0..128 {
+            match self.active_voices[i] {
+                true => {
+                    let voice = &mut self.voices[i];
+                    let output = voice.tick(&Frame::from([]));
+                    out_tick[0] += output[0];
+                    out_tick[1] += output[1];
+                }
+                false => continue,
+            }
+        }
+
+        *left_frame = out_tick[0];
+        *right_frame = out_tick[1];
+    }
+    fn update_params(&mut self, noise_mix: f32, noise_freq: f32, adsr: [f32; 4]) {
+        //update adsr
+        self.adsr[0].set(adsr[0]);
+        self.adsr[1].set(adsr[1]);
+        self.adsr[2].set(adsr[2]);
+        self.adsr[3].set(adsr[3]);
+
+        let gap = 48000.0 / noise_freq;
+        let remainder = self.timestamp % gap as i64;
+        self.timestamp += 1;
+        self.noise_mix.set(noise_mix);
+        if remainder == 0 {
+            let nextf32 = self.rand.1.f32();
+            self.rand.0.set(nextf32);
+        }
+    }
+}
+
+impl Plugin for buzz {
     type AudioFeatures = ();
     type InitFeatures = Features<'static>;
     type Ports = Ports;
 
     fn new(plugin_info: &PluginInfo, features: &mut Features<'static>) -> Option<Self> {
+        let notes = array::from_fn(|_i| shared(-1.0));
         let mut rand_tup = (shared(0.0), Rnd::new());
         let mut result = Self {
-            plugin_data: utils::PluginData::new(),
-            midi_data: [const { None }; 128],
+            active_voices: [false; 128],
+            noise_mix: shared(0.0),
+            rand: rand_tup,
+            adsr: [shared(0.0), shared(0.0), shared(1.0), shared(0.0)],
+            notes,
             program: 0,
             urids: features.map.populate_collection()?,
             timestamp: 0,
+            voices: array::from_fn(|_| dsp::create_default(plugin_info.sample_rate())),
         };
+        result.init_voices(plugin_info.sample_rate());
 
         Some(result)
     }
 
     fn run(&mut self, ports: &mut Ports, _: &mut (), _: u32) {
         let mut offset: usize = 0;
-        let bufsize = ports.left_output.len();
-        let buf_repeat_count = bufsize / 64;
+
         let mut midi_sequence = ports
             .midi
             .read(self.urids.atom.sequence, self.urids.unit.beat)
             .unwrap();
-        //update params
-        let adsr = [*ports.attack, *ports.decay, *ports.sustain, *ports.release];
-        let noise_mix = *ports.noise_mix;
-        let noise_freq = *ports.noise_freq;
-        let rev_param = [
-            *ports.room_size,
-            *ports.reverb_time,
-            *ports.diffusion,
-            *ports.mod_speed,
-            *ports.filter_hz,
-        ];
-        self.update_params(noise_mix, noise_freq, adsr, rev_param);
-        //
-
-        for i in 0..buf_repeat_count {
-            for count in 0..64 {
-                let message = match midi_sequence.next() {
-                    Some((t, m)) => m.read(self.urids.midi.wmidi, ()),
-                    _ => None,
-                };
-                if let Some(msg) = message {
-                    match msg {
-                        MidiMessage::NoteOn(_, n, _) => self.on_note(n as usize),
-                        MidiMessage::NoteOff(_, n, _) => self.off_note(n as usize),
-                        _ => {}
-                    }
-                } else {
-                    continue;
-                }
-            }
-            self.process(64, offset, &mut ports.left_output, &mut ports.right_output);
-
-            offset += 64;
+        for (left_out, right_out) in
+            Iterator::zip(ports.left_output.iter_mut(), ports.right_output.iter_mut())
+        {
+            offset += 1;
+            let (timestamp, message) = match midi_sequence.next() {
+                Some((t, m)) => (t.as_frames(), m.read(self.urids.midi.wmidi, ())),
+                _ => (None, None),
+            };
+            match (timestamp, message) {
+                (Some(_t), Some(m)) => match m {
+                    MidiMessage::NoteOn(_, note, _velocity) => self.on_note(note as usize),
+                    MidiMessage::NoteOff(_, note, _) => self.off_note(note.into()),
+                    _ => (),
+                }, // Wtf is an idiomatic rust?
+                _ => (),
+            };
+            let adsr = [*ports.attack, *ports.decay, *ports.sustain, *ports.release];
+            let noise_mix = &ports.noise_mix;
+            self.tick(left_out, right_out, noise_mix, &ports.noise_freq, adsr);
         }
     }
 
@@ -126,103 +185,4 @@ impl Plugin for {{cookiecutter.project_name}} {
     fn activate(&mut self, _features: &mut Features<'static>) {}
 }
 
-impl {{cookiecutter.project_name}} {
-    // A function to write a chunk of output, to be called from `run()`. If the gate
-    // is high, then the input will be passed through for this chunk, otherwise
-    // silence is written.
-    fn on_note(&mut self, midi: usize) {
-        let mut mididata = utils::PlugMidiData::new(0, midi as u8, 0, &self.plugin_data);
-        mididata.input.set(1.0);
-        self.midi_data[midi] = Some(mididata);
-    }
-    fn off_note(&mut self, midi: usize) {
-        if let Some(mididata) = &self.midi_data[midi] {
-            mididata.input.set(-1.0);
-        } else {
-            println!("attempt to off a note that was never on");
-        };
-    }
-    fn process(
-        &mut self,
-        count: usize,
-        offset: usize,
-        left_output: &mut [f32],
-        right_output: &mut [f32],
-    ) {
-        let mut empty = [F32x::new([0.0; 8]); 64];
-        let mut out_buffer = BufferMut::new(&mut empty);
-
-        for i in 0..self.midi_data.len() {
-            let mut left_buffer: Vec<f32>;
-            let mut right_buffer: Vec<f32>;
-
-            if let Some(mididata) = &mut self.midi_data[i] {
-                match mididata.should_die() {
-                    false => {
-                        let voice = &mut mididata.voice;
-                        voice.process(
-                            count,
-                            &BufferRef::new(&[F32x::new([0.0; 8]); 8]),
-                            &mut out_buffer,
-                        );
-                        left_buffer = out_buffer
-                            .channel(0)
-                            .iter()
-                            .flat_map(|x| x.to_array())
-                            .collect();
-                        right_buffer = out_buffer
-                            .channel(1)
-                            .iter()
-                            .flat_map(|x| x.to_array())
-                            .collect();
-                    }
-                    true => {
-                        self.midi_data[i] = None;
-                        continue;
-                    }
-                }
-            } else {
-                continue;
-            }
-            for index in 0..left_buffer.len() {
-                left_output[offset + index] += left_buffer[index];
-            }
-            for index in 0..right_buffer.len() {
-                right_output[offset + index] += right_buffer[index];
-            }
-        }
-    }
-
-    fn update_params(
-        &mut self,
-        noise_mix: f32,
-        noise_freq: f32,
-        adsr: [f32; 4],
-        rev_param: [f32; 5],
-    ) {
-        //update adsr
-        self.plugin_data.adsr[0].set(adsr[0]);
-        self.plugin_data.adsr[1].set(adsr[1]);
-        self.plugin_data.adsr[2].set(adsr[2]);
-        self.plugin_data.adsr[3].set(adsr[3]);
-
-        self.plugin_data.noise_mix.set(noise_mix);
-        self.plugin_data.noise_freq.set(noise_freq);
-
-        self.plugin_data.rev_param[0].set(rev_param[0]);
-        self.plugin_data.rev_param[1].set(rev_param[1]);
-        self.plugin_data.rev_param[2].set(rev_param[2]);
-        self.plugin_data.rev_param[3].set(rev_param[3]);
-        self.plugin_data.rev_param[4].set(rev_param[4]);
-
-        let gap = 48000.0 / noise_freq;
-        let remainder = self.timestamp % gap as i64;
-        self.timestamp += 1;
-        if remainder == 0 {
-            let nextf32 = self.plugin_data.rand.1.f32();
-            self.plugin_data.rand.0.set(nextf32);
-        }
-    }
-}
-
-lv2_descriptors!({{cookiecutter.project_name}});
+lv2_descriptors!(buzz);

@@ -1,2 +1,0 @@
-fundsp::audionode::Pipe<fundsp::audionode::Constant<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>, fundsp::hacker::WaveSynth<fundsp::typenum::UInt<fundsp::typenum::UTerm, fundsp::typenum::B1>>>
-fundsp::combinator::An<fundsp::audionode::Branch<fundsp::audionode::Pass, fundsp::audionode::Pass>>
